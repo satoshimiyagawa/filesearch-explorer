@@ -1,0 +1,50 @@
+name: Windows regression
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: x64
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          $lock = python release_tools.py lock-name
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path $lock) {
+            python release_tools.py validate-lock
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python -m pip --isolated install --require-hashes --only-binary=:all: --index-url https://pypi.org/simple -r $lock
+          } else {
+            Write-Warning 'Development CI only: reviewed lock not present; not a release validation.'
+            python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple -r requirements_release.in
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
+      - name: Regression tests
+        run: python ci_check.py
+      - name: Audit reviewed lock
+        shell: pwsh
+        run: |
+          $lock = python release_tools.py lock-name
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path $lock) { python release_tools.py audit; exit $LASTEXITCODE }
+          Write-Warning 'No lock; development tests only.' 

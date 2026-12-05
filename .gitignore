@@ -1,0 +1,55 @@
+# Private index, backups, settings, diagnostics and exports
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.scanlock
+*.lock
+*.tmp
+*.bak
+*.log
+*.log.*
+*.csv
+favorites.json
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+# Builds and local environments
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+build/
+dist/
+*.exe
+*.spec
+*.zip
+test_result*.txt
+FileSearch_folder_audit_*
+FileSearch_errors*
+FileSearch_scan_skips*
+.release-venv/
+release_candidate/
+*.db.*
+*.sqlite.*
+*.sqlite3.*
+*.dmp
+*.whl
+# Reviewed dependency lock is source, not a runtime lock.
+!requirements_windows_x64_py312.lock
+!requirements_windows_x64_py313.lock
+!requirements_windows_x64_py314.lock
+!requirements_windows_x64_py315.lock
+public_source_candidate.zip
+
+# Local acceptance evidence (may contain private details)
+acceptance_record.json
+
+# Local final review evidence
+candidate_inventory*.json

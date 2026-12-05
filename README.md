@@ -1,2 +1,22 @@
-# filesearch-explorer
-Windows file browser with local full-text search and SQLite FTS5.
+# FileSearch Explorer
+
+[日本語](README_ja.md) · [User guide (Japanese)](USER_GUIDE.md)
+
+A Windows file browser with local full-text search. Index file names, paths, and text from supported formats. Search Japanese text with SQLite FTS5 trigram indexing, use regular expressions, filter by category or extension, and preview indexed text in the app.
+
+## Run from source
+
+1. Install Python 3.15 on Windows x64.
+2. In PowerShell, run `.\setup_Explorer.bat 3.15`.
+3. Start with `.\run_Explorer.bat --portable-db`.
+4. Open DB Management from the file menu, add a search folder, and start an index update.
+
+Portable mode creates the index in the application folder. To try an existing index, close older versions and work from a backup copy. The index contains file paths and extracted content. Keep databases, logs, and backups private.
+
+Indexing and searching leave original files unchanged. Once you open a file in another application, that application controls its behavior.
+
+## Release
+
+**2.0.0 RC.6** is a source-only pre-release. Tests on Windows Python 3.15 covered a synthetic one-million-entry database and migration, incremental updates, and backup restore on a copy of an existing index. Live SMB throughput and reconnection, and online-only OneDrive documents, still need specific verification.
+
+Windows binaries will be handled separately. See [release notes](RELEASE_NOTES.md) and the [MIT license](LICENSE).

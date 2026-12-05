@@ -1,0 +1,87 @@
+{
+  "baseline_beta1": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.13.5",
+    "sqlite": "3.46.1",
+    "synthetic_rows": 25000,
+    "samples": 5,
+    "seed_seconds": 2.15,
+    "db_bytes": 11059200,
+    "search": {
+      "trigram": {
+        "hits": 2543,
+        "median_ms": 9.839,
+        "max_ms": 13.228
+      },
+      "japanese": {
+        "hits": 2500,
+        "median_ms": 21.395,
+        "max_ms": 21.713
+      },
+      "short": {
+        "hits": 2500,
+        "median_ms": 88.495,
+        "max_ms": 91.138
+      },
+      "broad": {
+        "hits": 25000,
+        "median_ms": 170.783,
+        "max_ms": 188.06
+      },
+      "regex": {
+        "hits": 25000,
+        "median_ms": 167.571,
+        "max_ms": 218.37
+      }
+    },
+    "isolated_ooxml": {
+      "files": 20,
+      "seconds": 15.159,
+      "files_per_second": 1.32
+    },
+    "integrity": "ok"
+  },
+  "beta2_lazy_import": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.13.5",
+    "sqlite": "3.46.1",
+    "synthetic_rows": 25000,
+    "samples": 5,
+    "seed_seconds": 1.715,
+    "db_bytes": 11059200,
+    "search": {
+      "trigram": {
+        "hits": 2543,
+        "median_ms": 8.835,
+        "max_ms": 9.435
+      },
+      "japanese": {
+        "hits": 2500,
+        "median_ms": 19.998,
+        "max_ms": 20.293
+      },
+      "short": {
+        "hits": 2500,
+        "median_ms": 90.605,
+        "max_ms": 103.053
+      },
+      "broad": {
+        "hits": 25000,
+        "median_ms": 176.445,
+        "max_ms": 182.595
+      },
+      "regex": {
+        "hits": 25000,
+        "median_ms": 155.624,
+        "max_ms": 160.05
+      }
+    },
+    "isolated_ooxml": {
+      "files": 20,
+      "seconds": 14.045,
+      "files_per_second": 1.42
+    },
+    "integrity": "ok"
+  },
+  "notes": "Same Linux environment, one registration run per version, launcher impact not measured. Synthetic data only."
+}
