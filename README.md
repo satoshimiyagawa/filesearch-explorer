@@ -1,5 +1,7 @@
 # FileSearch Explorer
 
+**[Download Windows x64 portable ZIP](https://github.com/satoshimiyagawa/filesearch-explorer/releases/download/v2.0.0-rc.6.1/FileSearch_Explorer_v2_0_rc6_Windows_x64.zip)**
+
 [日本語](README_ja.md)
 
 A Windows file browser with local full-text search. Index file names, paths, and text from supported formats. Search Japanese text with SQLite FTS5 trigram indexing, use regular expressions, filter by category or extension, and preview indexed text in the app.
