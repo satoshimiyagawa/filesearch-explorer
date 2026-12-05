@@ -1,6 +1,6 @@
 # FileSearch Explorer
 
-**[Windows x64 ポータブル版をダウンロード](https://github.com/satoshimiyagawa/filesearch-explorer/releases/download/v2.0.0-rc.6.1/FileSearch_Explorer_v2_0_rc6_Windows_x64.zip)**
+**[Windows x64 ポータブル版をダウンロード](https://github.com/satoshimiyagawa/filesearch-explorer/releases/latest)**
 
 [English](README.md)
 
@@ -15,10 +15,12 @@ Windows向けのファイルブラウザー兼全文検索ツールです。登�
 
 `--portable-db` を指定した場合、検索DBはソースと同じフォルダに作成されます。普段使いのDBを試す場合は、旧版を閉じてからバックアップのコピーで確認してください。
 
+新規DBの登録先は空です。既存DBでは登録済みのフォルダ設定を引き継ぎます。`FileSearch.db` と `FileSearch_v1_8.db` は対応する旧版で開いてください。現行版で別のDBを作る場合は、配布ZIPを空のローカルフォルダに展開し、PowerShellで `.\FileSearchExplorer.exe --portable-db` を実行します。
+
 検索や登録は元ファイルを編集しません。ファイルを外部アプリで開いた後は、そのアプリの操作が元ファイルに影響することがあります。DBにはパスや抽出本文が入るため、DB・ログ・バックアップを共有しないでください。
 
 ## リリース
 
-現在のソースは **2.0.0 RC.6** です。Windows Python 3.15で100万件の合成DBを検証し、実データのコピーで旧版からの移行・差分更新・復元を確認しました。実NASの転送・復旧と、OneDriveのオンライン専用文書は追加確認中です。
+Windowsリリースは **2.0.0** です。Windows Python 3.15で100万件の合成DBを検証し、実データのコピーで旧版からの移行・差分更新・復元を確認しました。実NASの転送・復旧と、OneDriveのオンライン専用文書は追加検証が必要です。
 
 Windows版は [GitHub Releases](https://github.com/satoshimiyagawa/filesearch-explorer/releases) のポータブルZIPを展開し、FileSearchExplorer.exeを起動してください。本体は [MITライセンス](LICENSE) です。

@@ -290,7 +290,7 @@ class BrowserTab(QWidget):
 
 class Window(QMainWindow):
     def __init__(self,session,path):
-        super().__init__();self.session=session;self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose);self.setWindowTitle('FileSearch Explorer 2.0 RC.6');self.resize(1120,720);self.setMinimumWidth(760);self.tabs=QTabWidget();self.tabs.setTabsClosable(True);self.tabs.setMovable(True);self.tabs.setDocumentMode(True);self.tabs.tabBar().setElideMode(Qt.TextElideMode.ElideRight);self.setCentralWidget(self.tabs);self.tabs.tabCloseRequested.connect(self.close_tab);newtab=button('+',lambda:self.add_tab(self.current().state.folder));newtab.setToolTip('新しいタブ (Ctrl+T)');self.tabs.setCornerWidget(newtab)
+        super().__init__();self.session=session;self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose);self.setWindowTitle('FileSearch Explorer 2.0.0');self.resize(1120,720);self.setMinimumWidth(760);self.tabs=QTabWidget();self.tabs.setTabsClosable(True);self.tabs.setMovable(True);self.tabs.setDocumentMode(True);self.tabs.tabBar().setElideMode(Qt.TextElideMode.ElideRight);self.setCentralWidget(self.tabs);self.tabs.tabCloseRequested.connect(self.close_tab);newtab=button('+',lambda:self.add_tab(self.current().state.folder));newtab.setToolTip('新しいタブ (Ctrl+T)');self.tabs.setCornerWidget(newtab)
         menu=self.file_menu=QMenu('ファイル',self);self.action(menu,'新規ウィンドウ','Ctrl+N',lambda:session.new_window(self.current().state.folder));self.action(menu,'新規タブ','Ctrl+T',lambda:self.add_tab(self.current().state.folder));self.action(menu,'タブを閉じる','Ctrl+W',lambda:self.close_tab(self.tabs.currentIndex()));self.action(menu,'次のタブ','Ctrl+Tab',lambda:self.tabs.setCurrentIndex((self.tabs.currentIndex()+1)%self.tabs.count()));self.action(menu,'アドレスバー','Ctrl+L',lambda:self.current().address.setFocus());self.action(menu,'検索欄','Ctrl+F',lambda:self.current().query.setFocus());self.action(menu,'戻る','Alt+Left',lambda:self.current().step(-1));self.action(menu,'進む','Alt+Right',lambda:self.current().step(1));self.action(menu,'上へ','Alt+Up',lambda:self.current().up());self.action(menu,'表示更新','F5',lambda:self.current().refresh());self.action(menu,'DB管理',None,self.manage);self.statusBar().setSizeGripEnabled(False);self.statusBar().showMessage(session.status);self.add_tab(path)
     def create_menu_button(self,parent):
         b=QToolButton(parent);b.setObjectName('fileMenuButton');b.setText('☰');b.setFixedSize(24,24);b.setToolTip('ファイルメニュー・DB管理');b.setAccessibleName('ファイルメニュー');b.setMenu(self.file_menu);b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup);return b
@@ -365,7 +365,7 @@ class Session:
             for w in self.windows[:]:w.close()
 
 def main():
-    from db_storage import prepare_storage
+    from db_storage import prepare_storage, check_legacy_db
     flags=[x for x in sys.argv[1:] if x in ('--portable-db','--private-db')]
     app=QApplication([x for x in sys.argv if x not in ('--portable-db','--private-db')]);app.setStyle('Fusion');app.setStyleSheet(STYLE)
     try:
@@ -381,8 +381,8 @@ def main():
         if sock.waitForConnected(3000):sock.write(b'new');sock.flush();sock.waitForBytesWritten(1000);sock.disconnectFromServer();return 0
         QMessageBox.warning(None,'FileSearch Explorer','既存インスタンスに接続できません。');return 1
     try:
-        if not p.exists() and any(p.with_name(n).exists() for n in ('FileSearch.db','FileSearch_v1_8.db')):raise RuntimeError('旧DBがあります。先に移行してください。')
-        db=Database(p);db.defaults();session=Session(db);server=QLocalServer();server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption);QLocalServer.removeServer(key)
+        check_legacy_db(p)
+        db=Database(p);session=Session(db);server=QLocalServer();server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption);QLocalServer.removeServer(key)
         if not server.listen(key):raise RuntimeError(server.errorString())
         def incoming():
             while server.hasPendingConnections():

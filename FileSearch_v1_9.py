@@ -57,8 +57,13 @@ def xml_text(blob):
 def read_text(path,maxb,opener=open):
     with opener(path,'rb') as f:d=f.read(maxb+1)
     if len(d)>maxb:return '','サイズ上限により本文未解析'
-    if b'\0' in d[:4096] and not d.startswith((b'\xff\xfe',b'\xfe\xff')):return '','バイナリ・本文未解析'
-    for enc in ('utf-8-sig','utf-16','cp932'):
+    if d.startswith((b'\xff\xfe',b'\xfe\xff')):
+        encodings=('utf-16',)
+    elif b'\0' in d[:4096]:
+        return '','バイナリ・本文未解析'
+    else:
+        encodings=('utf-8-sig','cp932')
+    for enc in encodings:
         try:return d.decode(enc),'解析済み'
         except UnicodeDecodeError:pass
     return '','文字コード判定失敗'
@@ -203,17 +208,6 @@ CREATE TRIGGER IF NOT EXISTS fts_au AFTER UPDATE OF name_search,filename,folder_
         if temp.exists():
             try:temp.unlink()
             except OSError:pass
-    def defaults(self):
-        # Initialize once per DB, preserving manually configured or deleted roots.
-        with self.connect() as c:
-            c.execute('BEGIN IMMEDIATE')
-            if c.execute("SELECT 1 FROM app_settings WHERE key='default_roots_initialized'").fetchone():return
-            if not c.execute('SELECT 1 FROM search_roots LIMIT 1').fetchone():
-                user=str(Path.home())
-                if not os.path.isabs(user) or not os.path.isdir(user):
-                    raise RuntimeError('起動ユーザーのプロファイルフォルダを確認できません。')
-                c.execute('INSERT INTO search_roots(display_name,root_path,normalized_path,root_type,connection_state) VALUES(?,?,?,?,?)',('ユーザーフォルダ',user,norm_path(user),classify(user),'正常'))
-            c.execute("INSERT INTO app_settings(key,value) VALUES('default_roots_initialized','1')")
     def roots(self):
         with self.connect() as c:return c.execute('SELECT * FROM search_roots ORDER BY id').fetchall()
     def add_root(self,p):

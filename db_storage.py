@@ -33,6 +33,18 @@ def private_directory():
     return path/'FileSearchExplorer'
 
 
+def check_legacy_db(path):
+    if exists_any(path):return
+    legacy=[name for name in LEGACY_NAMES if exists_any(path.with_name(name))]
+    if legacy:
+        raise ValueError(
+            'この版で直接開けない旧DBがあります。\n'
+            + str(path.parent) + '\n' + '、'.join(legacy) + '\n\n'
+            '旧DBは対応する旧版で開けます。現行版を別のDBで使う場合は、'
+            '配布版を空のローカルフォルダに展開し、FileSearchExplorer.exe --portable-db で起動してください。'
+        )
+
+
 def prepare_storage(path):
     """Return warning for unknown location; refuse known remote/cloud and linked files.
     Inherited ACL and filesystem encryption are not verified here.
@@ -44,7 +56,7 @@ def prepare_storage(path):
     if not exists_any(path):
         if any(exists_any(Path(str(path)+suffix)) for suffix in ('-wal','-shm')) or exists_any(path.with_name('FileSearch_v1_9_backup.db')):
             raise ValueError('DB本体がありませんが関連ファイルが存在します。自動で新規作成しません。バックアップとDBを確認してください。')
-        if any(exists_any(path.with_name(n)) for n in LEGACY_NAMES):raise ValueError('旧DBがあります。先に移行してください。')
+        check_legacy_db(path)
     related=[path,*[Path(str(path)+s) for s in ('-wal','-shm','-journal','.explorer.lock','.scanlock')],path.with_name('FileSearch_v1_9_backup.db'),path.with_name('FileSearch_v1_9_backup.tmp'),path.with_name('FileSearch_errors.log')]
     for p in related:
         if not exists_any(p):continue

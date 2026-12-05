@@ -9,6 +9,7 @@ RESERVE = 128 * 1024**2
 class ParseError(ValueError): pass
 class ResourceError(RuntimeError): pass
 class ParseLimit(ParseError): pass
+class ScanCancelled(Exception): pass
 
 def context(**kw):
     LOCAL.info = dict(kw)

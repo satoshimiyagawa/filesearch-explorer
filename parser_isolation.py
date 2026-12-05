@@ -2,7 +2,7 @@
 This is resource containment, NOT an OS security sandbox.
 """
 import ctypes, json, multiprocessing as mp, os, queue, threading, time
-from error_support import ParseError, ResourceError
+from error_support import ParseError, ResourceError, ScanCancelled
 
 MEMORY_BYTES = 1024**3
 MAX_REPLY = 64*1024**2
@@ -73,6 +73,8 @@ def _receive(conn,result):
 
 def run_parser(path,ext,maxb,meter,*,timeout=None,worker=_worker):
     from drive_policy import file_rate
+    stop=meter.stop
+    if stop is not None and stop.is_set():raise ScanCancelled
     rate=file_rate(path,*meter.policy) if meter.policy is not None else meter.rate/1_000_000
     # Allow throttled reads; still enforce a finite per-file deadline.
     size=os.stat(path).st_size
@@ -87,8 +89,17 @@ def run_parser(path,ext,maxb,meter,*,timeout=None,worker=_worker):
             except OSError as exc:raise ResourceError('解析プロセスのWindowsメモリ制限を設定できません: '+str(exc)) from exc
         parent.send_bytes(b'go')
         result=queue.Queue(1);reader=threading.Thread(target=_receive,args=(parent,result),daemon=True);reader.start()
-        try:ok,data=result.get(timeout=timeout)
-        except queue.Empty:raise ParseError('隔離解析タイムアウト') from None
+        deadline=time.monotonic()+timeout
+        while True:
+            if stop is not None and stop.is_set():raise ScanCancelled
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise ParseError('隔離解析タイムアウト')
+            try:
+                ok,data=result.get(timeout=min(.1,remaining) if stop is not None else remaining)
+                break
+            except queue.Empty:
+                continue
+        if stop is not None and stop.is_set():raise ScanCancelled
         if not ok:raise ParseError('隔離解析プロセスが応答せず終了しました')
         try:reply=json.loads(data)
         except (ValueError,UnicodeError) as exc:raise ParseError('隔離解析応答が不正です') from exc

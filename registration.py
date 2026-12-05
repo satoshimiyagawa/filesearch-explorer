@@ -5,8 +5,8 @@ from pathlib import Path
 from contextlib import contextmanager
 from drive_policy import classify, file_rate
 from scan_policy import dir_reason, placeholder, init_skips, record_skip, validate_dir, within, raw_metadata, validate_file
-from file_types import options, eligible, dir_allowed, selected, parse_state, MODE_STATE, SECRET_STATE, protected
-from error_support import context, local_failure, record_error, prune_errors, begin_batch, check_space
+from file_types import options, eligible, dir_allowed, selected, parse_state, MODE_STATE, SECRET_STATE, protected, TEXT_EXT
+from error_support import context, local_failure, record_error, prune_errors, begin_batch, check_space, ScanCancelled
 
 
 class Checkpoint:
@@ -22,8 +22,9 @@ class Checkpoint:
         prune_errors(self.c);self.c.execute('DELETE FROM scan_skips WHERE rowid IN (SELECT rowid FROM scan_skips ORDER BY last_seen DESC,rowid DESC LIMIT -1 OFFSET 10000)');self.c.commit();self.n=0;self.roots.clear();self.start=time.monotonic()
 
 class ReadMeter:
-    def __init__(self, mbps=2):
+    def __init__(self, mbps=2, *, stop=None):
         self.rate=max(0,mbps)*1_000_000; self.bytes=0; self.next=time.monotonic(); self.policy=None
+        self.stop=stop
     def charge(self,n):
         self.bytes+=n
         if self.rate:
@@ -87,11 +88,21 @@ CREATE INDEX IF NOT EXISTS idx_scan_tasks_root ON scan_tasks(root_id,id);''')
 def pending(db):
     with db.connect() as c:return c.execute('SELECT count(*) FROM scan_sessions').fetchone()[0]
 
+def needs_refresh(row, path, st, desired):
+    previous=row['parse_state']
+    return (
+        (st.st_mtime,st.st_size)!=(row['modified'],row['size'])
+        or (desired and previous!=desired)
+        or (not desired and previous in (MODE_STATE,SECRET_STATE))
+        or previous=='解析失敗'
+        or (previous.startswith('オンライン専用') and not placeholder(raw_metadata(path,st)))
+    )
+
 def run_scan(db,stop,pause,emit,*,minutes=60,maxfiles=0,mbps=2,scope=None):
     # Import lazily so the main app can import this module safely.
     from FileSearch_v1_9 import (norm_path,norm_text,extract,folder_id,pack_body,EXCLUDED_DIR)
     context(mode='discover',stage='準備');check_space(db.path)
-    start=time.monotonic();deadline=start+minutes*60 if minutes else float('inf');total=err=0;meter=ReadMeter(mbps);reason='完了';offline=False
+    start=time.monotonic();deadline=start+minutes*60 if minutes else float('inf');total=err=0;meter=ReadMeter(mbps,stop=stop);reason='完了';offline=False
     maxb=db.geti('max_content_mb',100)*1024*1024;maxchars=db.geti('max_content_chars',0);compress=db.get('compress_body','1')=='1'
     hidden,system,groups=options(db);directory_policy=lambda p,st:dir_allowed(p,st,hidden,system)
     stamp=datetime.now().isoformat(timespec='microseconds')
@@ -195,22 +206,37 @@ def run_scan(db,stop,pause,emit,*,minutes=60,maxfiles=0,mbps=2,scope=None):
                                         c.executemany('INSERT OR IGNORE INTO scan_tasks(root_id,path,kind) VALUES(?,?,?)',entries);entries.clear()
                             c.executemany('INSERT OR IGNORE INTO scan_tasks(root_id,path,kind) VALUES(?,?,?)',entries)
                         else:
-                            np=norm_path(path);pr=c.execute('SELECT id FROM files WHERE normalized_path=?',(np,)).fetchone()
-                            if pr is None:
+                            np=norm_path(path)
+                            if scope is None:
+                                pr=c.execute('SELECT id FROM files WHERE normalized_path=?',(np,)).fetchone()
+                            else:
+                                pr=c.execute('SELECT id,root_id,modified,size,parse_state FROM files WHERE normalized_path=?',(np,)).fetchone()
+                            if pr is None or (scope is not None and pr['root_id']==rid):
                                 meta=validate_file(root,path,EXCLUDED_DIR,r['include_subfolders'],directory_policy=directory_policy);st=os.stat(path,follow_symlinks=False)
                                 ext=Path(path).suffix.lower()
                                 if not selected(r,ext) or not eligible(path,meta,db.path,hidden,system):
                                     c.execute('DELETE FROM scan_tasks WHERE id=?',(tid,));c.execute('RELEASE item');cp.tick(rid);continue
-                                state=parse_state(path,ext,r,groups);x,ps=('',state) if state else extract(path,ext,maxb,opener=meter.open)
-                                if ps=='解析失敗':raise OSError('本文解析失敗（既存データ保護）')
-                                after=os.stat(path)
-                                if (after.st_mtime,after.st_size)!=(st.st_mtime,st.st_size):raise OSError('読込中にファイル変更')
-                                xs=norm_text(x);n=os.path.basename(path)
-                                if maxchars and len(xs)>maxchars:xs=xs[:maxchars];ps+='／文字数上限'
-                                fid=folder_id(c,os.path.dirname(path),path,n);xs=pack_body(xs,compress)
-                                c.execute('''INSERT INTO files(root_id,filename,folder_id,normalized_path,extension,modified,size,name_search,last_seen_scan,content_search,parse_state) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(normalized_path) DO UPDATE SET root_id=excluded.root_id,filename=excluded.filename,folder_id=excluded.folder_id,extension=excluded.extension,modified=excluded.modified,size=excluded.size,name_search=excluded.name_search,last_seen_scan=excluded.last_seen_scan,content_search=excluded.content_search,parse_state=excluded.parse_state,access_state='利用可能' ''',(rid,n,fid,np,ext,st.st_mtime,st.st_size,norm_text(n),token,xs,ps))
+                                state=parse_state(path,ext,r,groups)
+                                # Explicit rescans also repair text decoded by earlier versions.
+                                if pr is None or (
+                                    (not state and ext in TEXT_EXT)
+                                    or needs_refresh(pr,path,st,state)
+                                ):
+                                    x,ps=('',state) if state else extract(path,ext,maxb,opener=meter.open)
+                                    if ps=='解析失敗':raise OSError('本文解析失敗（既存データ保護）')
+                                    after=os.stat(path)
+                                    if (after.st_mtime,after.st_size)!=(st.st_mtime,st.st_size):raise OSError('読込中にファイル変更')
+                                    xs=norm_text(x);n=os.path.basename(path)
+                                    if maxchars and len(xs)>maxchars:xs=xs[:maxchars];ps+='／文字数上限'
+                                    fid=folder_id(c,os.path.dirname(path),path,n);xs=pack_body(xs,compress)
+                                    c.execute('''INSERT INTO files(root_id,filename,folder_id,normalized_path,extension,modified,size,name_search,last_seen_scan,content_search,parse_state) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(normalized_path) DO UPDATE SET root_id=excluded.root_id,filename=excluded.filename,folder_id=excluded.folder_id,extension=excluded.extension,modified=excluded.modified,size=excluded.size,name_search=excluded.name_search,last_seen_scan=excluded.last_seen_scan,content_search=excluded.content_search,parse_state=excluded.parse_state,access_state='利用可能' ''',(rid,n,fid,np,ext,st.st_mtime,st.st_size,norm_text(n),token,xs,ps))
+                                    if pr is not None:
+                                        c.execute('DELETE FROM missing_observations WHERE file_id=?',(pr['id'],))
                             c.execute('UPDATE scan_sessions SET checked=checked+1 WHERE root_id=?',(rid,));total+=1
                         c.execute('DELETE FROM scan_tasks WHERE id=?',(tid,));c.execute('RELEASE item')
+                    except ScanCancelled:
+                        c.execute('ROLLBACK TO item');c.execute('RELEASE item')
+                        reason='中断・保存';break
                     except Exception as ex:
                         if not local_failure(ex):raise
                         c.execute('ROLLBACK TO item');c.execute('RELEASE item')
@@ -288,7 +314,7 @@ def run_maintenance(db,stop,pause,emit,mode,*,minutes=60,maxfiles=0,mbps=2,missi
     if mode not in ('delta','exist'):raise ValueError(mode)
     context(mode=mode,stage='準備');check_space(db.path)
     start=time.monotonic();deadline=start+minutes*60 if minutes else float('inf')
-    db.refresh_drive_types();auto=db.get('scan_auto_local','1')=='1';meter=ReadMeter(mbps);total=err=0;reason='完了';stamp=datetime.now().isoformat(timespec='seconds');label=MODES[mode]
+    db.refresh_drive_types();auto=db.get('scan_auto_local','1')=='1';meter=ReadMeter(mbps,stop=stop);total=err=0;reason='完了';stamp=datetime.now().isoformat(timespec='seconds');label=MODES[mode]
     maxb=db.geti('max_content_mb',100)*1024*1024;maxchars=db.geti('max_content_chars',0);compress=db.get('compress_body','1')=='1'
     with db.connect() as c:
         c.execute('PRAGMA synchronous=FULL')
@@ -339,7 +365,7 @@ def run_maintenance(db,stop,pause,emit,mode,*,minutes=60,maxfiles=0,mbps=2,missi
                             if not stat.S_ISREG(st.st_mode):raise OSError('通常ファイルではありません')
                             c.execute('DELETE FROM missing_observations WHERE file_id=?',(fid,))
                             desired=parse_state(path,f['extension'],r,groups)
-                            if mode=='delta' and ((desired and f['parse_state']!=desired) or (not desired and f['parse_state'] in (MODE_STATE,SECRET_STATE)) or (st.st_mtime,st.st_size)!=(f['modified'],f['size']) or f['parse_state']=='解析失敗' or (f['parse_state'].startswith('オンライン専用') and not placeholder(raw_metadata(path,st)))):
+                            if mode=='delta' and needs_refresh(f,path,st,desired):
                                 # Keep cursor and data atomic within checkpoint.
                                 meta=validate_file(r['root_path'],path,EXCLUDED_DIR,r['include_subfolders'],directory_policy=directory_policy)
                                 if not selected(r,f['extension']) or not eligible(path,meta,db.path,hidden,system):raise ValueError('現在の登録設定の対象外です（既存情報は保持）')
@@ -353,6 +379,9 @@ def run_maintenance(db,stop,pause,emit,mode,*,minutes=60,maxfiles=0,mbps=2,missi
                             c.execute("UPDATE search_roots SET connection_state='正常' WHERE id=? AND connection_state<>'正常'",(rid,))
                         success=True
                     c.execute('RELEASE item')
+                except ScanCancelled:
+                    c.execute('ROLLBACK TO item');c.execute('RELEASE item')
+                    reason='中断・保存';break
                 except Exception as ex:
                     if not local_failure(ex):raise
                     c.execute('ROLLBACK TO item');c.execute('RELEASE item');err+=1
@@ -388,7 +417,7 @@ def retry_file(db, stop, emit, rid, path, *, mbps=2):
     """Explicit retry of one logged file; never deletes an existing index on failure."""
     from FileSearch_v1_9 import norm_path,norm_text,extract,folder_id,pack_body,EXCLUDED_DIR
     context(mode='retry',root_id=rid,path=path,processed=0)
-    start=time.monotonic();check_space(db.path);db.refresh_drive_types();meter=ReadMeter(mbps)
+    start=time.monotonic();check_space(db.path);db.refresh_drive_types();meter=ReadMeter(mbps,stop=stop)
     roots={r['id']:r for r in db.roots() if r['enabled']};r=roots.get(rid)
     if not r:raise ValueError('対象ルートが無効または削除されています')
     root=norm_path(r['root_path']);np=norm_path(path)
@@ -418,6 +447,8 @@ def retry_file(db, stop, emit, rid, path, *, mbps=2):
             fid=folder_id(c,os.path.dirname(path),path,name)
             c.execute('''INSERT INTO files(root_id,filename,folder_id,normalized_path,extension,modified,size,name_search,content_search,parse_state) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(normalized_path) DO UPDATE SET modified=excluded.modified,size=excluded.size,content_search=excluded.content_search,parse_state=excluded.parse_state,access_state='利用可能' ''',(rid,name,fid,np,ext,st.st_mtime,st.st_size,norm_text(name),body,ps))
             if existing:c.execute('DELETE FROM missing_observations WHERE file_id=?',(existing['id'],))
+    except ScanCancelled:
+        emit(('d',0,0,True,time.monotonic()-start,'個別再処理：中断',meter.bytes));return
     except Exception as ex:
         if not local_failure(ex):raise
         error=ex
@@ -449,6 +480,8 @@ def retry_history(db,stop,pause,emit,*,minutes=60,maxfiles=0,mbps=2):
         try:retry_file(db,stop,results.append,rid,path,mbps=mbps)
         except ValueError:continue # obsolete root/path configuration
         if results:
-            e=results[-1];total+=1;errors+=e[2];read+=e[6]
+            e=results[-1];read+=e[6]
+            if e[3]:reason='中断';break
+            total+=1;errors+=e[2]
         emit(('s',f'過去エラー再登録：{total:,}件 / エラー {errors:,}件'))
     emit(('d',total,errors,reason!='完了',time.monotonic()-start,'過去エラー再登録：'+reason,read))
