@@ -1,5 +1,7 @@
 # FileSearch Explorer
 
+**[Windows x64 ポータブル版をダウンロード](https://github.com/satoshimiyagawa/filesearch-explorer/releases/download/v2.0.0-rc.6.1/FileSearch_Explorer_v2_0_rc6_Windows_x64.zip)**
+
 [English](README.md)
 
 Windows向けのファイルブラウザー兼全文検索ツールです。登録したフォルダのファイル名・パス・対応形式の本文をローカルDBから検索できます。日本語の全文検索、正規表現、21分類・拡張子による絞り込み、DB本文プレビューに対応します。
