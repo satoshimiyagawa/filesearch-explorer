@@ -1,3 +1,0 @@
--r requirements_explorer.txt
-pyinstaller>=6,<7
-pip-audit>=2,<3

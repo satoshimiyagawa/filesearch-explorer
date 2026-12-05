@@ -1,6 +1,6 @@
 # FileSearch Explorer
 
-[English](README.md) · [操作ガイド](USER_GUIDE.md)
+[English](README.md)
 
 Windows向けのファイルブラウザー兼全文検索ツールです。登録したフォルダのファイル名・パス・対応形式の本文をローカルDBから検索できます。日本語の全文検索、正規表現、21分類・拡張子による絞り込み、DB本文プレビューに対応します。
 
@@ -19,4 +19,4 @@ Windows向けのファイルブラウザー兼全文検索ツールです。登�
 
 現在のソースは **2.0.0 RC.6** です。Windows Python 3.15で100万件の合成DBを検証し、実データのコピーで旧版からの移行・差分更新・復元を確認しました。実NASの転送・復旧と、OneDriveのオンライン専用文書は追加確認中です。
 
-初回公開はソースコードです。Windows EXEの配布は別工程です。変更点は [リリースノート](RELEASE_NOTES.md)、本体のライセンスは [MIT](LICENSE) を参照してください。
+Windows版は [GitHub Releases](https://github.com/satoshimiyagawa/filesearch-explorer/releases) のポータブルZIPを展開し、FileSearchExplorer.exeを起動してください。本体は [MITライセンス](LICENSE) です。

@@ -1,6 +1,6 @@
 # FileSearch Explorer
 
-[日本語](README_ja.md) · [User guide (Japanese)](USER_GUIDE.md)
+[日本語](README_ja.md)
 
 A Windows file browser with local full-text search. Index file names, paths, and text from supported formats. Search Japanese text with SQLite FTS5 trigram indexing, use regular expressions, filter by category or extension, and preview indexed text in the app.
 
@@ -17,6 +17,6 @@ Indexing and searching leave original files unchanged. Once you open a file in a
 
 ## Release
 
-**2.0.0 RC.6** is a source-only pre-release. Tests on Windows Python 3.15 covered a synthetic one-million-entry database and migration, incremental updates, and backup restore on a copy of an existing index. Live SMB throughput and reconnection, and online-only OneDrive documents, still need specific verification.
+**2.0.0 RC.6** is a pre-release. Tests on Windows Python 3.15 covered a synthetic one-million-entry database and migration, incremental updates, and backup restore on a copy of an existing index. Live SMB throughput and reconnection, and online-only OneDrive documents, still need specific verification.
 
-Windows binaries will be handled separately. See [release notes](RELEASE_NOTES.md) and the [MIT license](LICENSE).
+The portable Windows ZIP is available from [GitHub Releases](https://github.com/satoshimiyagawa/filesearch-explorer/releases). Extract it and run FileSearchExplorer.exe. The application is [MIT-licensed](LICENSE).
