@@ -347,95 +347,53 @@ class Session:
         w=Window(self,path or str(Path.home()));self.windows.append(w);w.show();return w
     def show_manager(self):
         if self.manager is None:self.manager=Manager(self)
-        self.manager.sh…11252 tokens truncated…without a stored body cannot match a body-only filter.
-            if mv in ('本文', '画像情報'):
-                cl.append("f.content_search!='' AND f.content_search!=X''")
-            base='SELECT f.id,f.filename,d.parent_path,d.prefix||f.filename AS full_path,f.modified,f.extension,f.access_state,f.name_search,r.display_name,r.connection_state,f.content_search FROM files f JOIN folders d ON d.id=f.folder_id JOIN search_roots r ON r.id=f.root_id WHERE '+' AND '.join(cl).replace('f.parent_path','d.parent_path')
-            order={'関連度':'rank, modified DESC','更新日時':'modified DESC','ファイル名':'name_search','場所':'parent_path COLLATE NOCASE','種類':'extension','一致箇所':'match'}.get(filters.get('sort','関連度'),'rank, modified DESC')
-            with self.connect() as c:
-                matcher.budget()
-                c.execute('PRAGMA temp_store=FILE')
-                c.execute('BEGIN')
-                c.execute('CREATE TEMP TABLE regex_hits(id,filename,parent_path,full_path,modified,extension,access_state,name_search,path_search,display_name,connection_state,match,rank)')
-                batch=[]
-                for r in c.execute(base,pa):
-                    path_search=None
-                    if matcher.matches(r['name_search']):
-                        match,rank='ファイル名',0
-                    elif mv=='ファイル名':
-                        continue
-                    else:
-                        path_search=norm_text(r['full_path'])
-                        if matcher.matches(path_search):
-                            match,rank='パス',1
-                        elif mv=='パス':
-                            continue
-                        elif r['content_search'] and matcher.matches(unpack_body(r['content_search'])):
-                            match,rank=('画像情報' if r['extension'] in IMAGE_EXT else '本文'),2
-                        else:
-                            continue
-                    if mv!='すべて' and mv!=match:
-                        continue
-                    if path_search is None:
-                        path_search=norm_text(r['full_path'])
-                    fields=tuple(r)
-                    batch.append(fields[:8]+(path_search,)+fields[8:-1]+(match,rank))
-                    if len(batch)>=500:
-                        c.executemany('INSERT INTO regex_hits VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',batch);batch.clear()
-                if batch:c.executemany('INSERT INTO regex_hits VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',batch)
-                matcher.budget()
-                total=c.execute('SELECT count(*) FROM regex_hits').fetchone()[0]
-                rows=c.execute('SELECT * FROM regex_hits ORDER BY '+order+',id LIMIT ? OFFSET ?',(limit,offset)).fetchall()
-                return (rows,total) if with_total else rows
-        # All positive terms in a single field means a match in that field.
-        def all_in(field,terms):return '('+' AND '.join('instr('+field+',?)>0' for _ in terms)+')' if terms else '0'
-        nt=pos or names;pt=pos or paths
-        match="CASE WHEN "+all_in('f.name_search',nt)+" THEN 'ファイル名' WHEN "+all_in('f.path_search',pt)+" THEN 'パス' WHEN "+('1' if exact_numeric else all_in('f.content_search',pos))+" THEN CASE WHEN f.extension IN ("+','.join("'"+x+"'" for x in imgs)+") THEN '画像情報' ELSE '本文' END ELSE '複合一致' END"
-        if not q.strip():match="'条件一致'";nt=[];pt=[]
-        rank=' '.join(pos)
-        source=' FROM file_content f JOIN search_roots r ON r.id=f.root_id WHERE '+' AND '.join(cl)
-        columns='f.id,f.filename,f.parent_path,f.full_path,f.modified,f.extension,f.access_state,f.name_search,f.path_search,r.display_name,r.connection_state,'+match+' AS match,CASE WHEN f.name_search=? THEN 0 WHEN instr(f.name_search,?)=1 THEN 1 ELSE 2 END AS rank'
-        column_args=nt+pt+([] if exact_numeric else pos)+[rank,rank]
-        args=column_args+pa
-        outer='SELECT * FROM (SELECT '+columns+source+') AS results'
-        if mv!='すべて':outer+=' WHERE match=?';args.append(mv)
-        order={'関連度':'rank, modified DESC','更新日時':'modified DESC','ファイル名':'name_search','場所':'parent_path COLLATE NOCASE','種類':'extension','一致箇所':'match'}.get(filters.get('sort','関連度'),'rank, modified DESC')
-        with self.connect() as c:
-            # Materialized search results may be large; allow SQLite to spill to disk.
-            c.execute('PRAGMA temp_store=FILE')
-            c.create_function('norm',1,norm_text,deterministic=True)
-            if cancel:c.set_progress_handler(lambda: int(cancel.is_set()),1000)
-            c.execute('BEGIN')
-            if extension and not q.strip() and mv=='すべて' and order=='modified DESC':
-                # Page by ID and timestamp before expanding paths and the result columns.
-                page_sql='WITH page AS MATERIALIZED (SELECT f.id'+source+' ORDER BY f.modified DESC, f.id LIMIT ? OFFSET ?) '
-                page_sql+='SELECT '+columns+' FROM page CROSS JOIN file_content f ON f.id=page.id JOIN search_roots r ON r.id=f.root_id ORDER BY f.modified DESC, f.id'
-                total=c.execute('SELECT count(*)'+source,pa).fetchone()[0] if with_total else None
-                rows=c.execute(page_sql,pa+[limit,offset]+column_args).fetchall()
-                return (rows,total) if with_total else rows
-            if not with_total:
-                return c.execute(outer+' ORDER BY '+order+', id LIMIT ? OFFSET ?',args+[limit,offset]).fetchall()
-            if extension and not q.strip() and mv=='すべて':
-                # Count and page share a read snapshot and can use the extension index.
-                # Broad filters keep one materialized scan instead of reading twice.
-                total=c.execute('SELECT count(*)'+source,pa).fetchone()[0]
-                rows=c.execute(outer+' ORDER BY '+order+', id LIMIT ? OFFSET ?',args+[limit,offset]).fetchall()
-                return rows,total
-            # One evaluation of the search, with a narrow materialized result set.
-            # A separate count on the temporary table is cheap even for an empty page.
-            c.execute('CREATE TEMP TABLE search_hits AS '+outer,args)
-            total=c.execute('SELECT count(*) FROM search_hits').fetchone()[0]
-            rows=c.execute('SELECT * FROM search_hits ORDER BY '+order+', id LIMIT ? OFFSET ?',[limit,offset]).fetchall()
-            return rows,total
-    def diagnostics(self):
-        with self.connect() as c:
-            files=c.execute('SELECT COUNT(*) FROM files').fetchone()[0];folders=c.execute('SELECT COUNT(*) FROM folders').fetchone()[0];free=c.execute('PRAGMA freelist_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0];errors=c.execute('SELECT COUNT(*) FROM scan_errors').fetchone()[0];history=c.execute('SELECT * FROM scan_history ORDER BY id DESC LIMIT 1').fetchone()
-        sizes={}
-        for label,path in [('db',self.path),('wal',Path(str(self.path)+'-wal')),('shm',Path(str(self.path)+'-shm'))]:sizes[label]=path.stat().st_size if path.exists() else 0
-        return {'files':files,'folders':folders,'free':free,'errors':errors,'history':history,'sizes':sizes}
-    def optimize(self):
-        with self.connect() as c:c.execute('DELETE FROM folders WHERE NOT EXISTS (SELECT 1 FROM files WHERE folder_id=folders.id)');c.commit();c.execute('PRAGMA optimize');c.execute('PRAGMA wal_checkpoint(PASSIVE)')
-    def compact(self):
-        with self.connect() as c:
-            if self.fts:c.execute("INSERT INTO file_fts(file_fts) VALUES('optimize')")
-            c.commit();c.execute('PRAGMA wal_checkpoint(TRUNCATE)');c.execute('VACUUM');c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        self.manager.show();self.manager.raise_();self.manager.activateWindow()
+    def tick(self):
+        while True:
+            try:e=self.index.events.get_nowait()
+            except queue.Empty:break
+            if e[0]=='s':self.status=e[1]
+            elif e[0]=='p':self.status=f'DB更新：{e[1]:,}件確認'
+            elif e[0]=='d':self.status=f'{e[5]} / {e[1]:,}件 / エラー{e[2]}件'
+            elif e[0]=='f':self.status='DB更新：エラー停止';QMessageBox.warning(self.windows[0] if self.windows else None,'DB更新',e[1])
+            elif e[0]=='diagnostics' and self.manager:self.manager.diagnostics(e[1],e[2]);self.status='DB診断完了'
+            elif e[0]=='idle' and self.manager:self.manager.refresh();self.manager.refresh_searches()
+        for w in self.windows:w.statusBar().showMessage(self.status)
+        if self.manager:self.manager.tick()
+        if self.exit_requested and not self.index.busy:
+            self.exit_requested=False
+            for w in self.windows[:]:w.close()
+
+def main():
+    from .db_storage import prepare_storage, check_legacy_db
+    flags=[x for x in sys.argv[1:] if x in ('--portable-db','--private-db')]
+    app=QApplication([x for x in sys.argv if x not in ('--portable-db','--private-db')]);app.setStyle('Fusion');app.setStyleSheet(STYLE)
+    try:
+        if len(flags)>1:raise ValueError('DB保存モードは1つだけ指定してください。')
+        p=db_path({'--portable-db':'portable','--private-db':'private'}.get(flags[0] if flags else None,'auto'))
+        if prepare_storage(p):
+            if QMessageBox.question(None,'DB保存先の確認','DBの保存場所が安全なローカルディスクか判定できません。\n共有・同期先では使用しないでください。\n'+str(p),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return 1
+    except Exception as e:
+        QMessageBox.critical(None,'DB保存先エラー',str(e));return 1
+    key='FileSearchExplorer_'+hashlib.sha256(os.path.normcase(str(p)).encode()).hexdigest()[:24];lock=QLockFile(str(p)+'.explorer.lock');lock.setStaleLockTime(0)
+    if not lock.tryLock(0):
+        sock=QLocalSocket();sock.connectToServer(key)
+        if sock.waitForConnected(3000):sock.write(b'new');sock.flush();sock.waitForBytesWritten(1000);sock.disconnectFromServer();return 0
+        QMessageBox.warning(None,'FileSearch Explorer','既存インスタンスに接続できません。');return 1
+    try:
+        check_legacy_db(p)
+        db=Database(p);session=Session(db);server=QLocalServer();server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption);QLocalServer.removeServer(key)
+        if not server.listen(key):raise RuntimeError(server.errorString())
+        def incoming():
+            while server.hasPendingConnections():
+                s=server.nextPendingConnection();s.setParent(server);s.setReadBufferSize(4)
+                def receive(sock=s):
+                    if sock.bytesAvailable()<3:return
+                    data=bytes(sock.read(4))
+                    if data==b'new':session.new_window()
+                    sock.disconnectFromServer();sock.deleteLater()
+                s.readyRead.connect(receive);timeout=QTimer(s);timeout.setSingleShot(True);timeout.timeout.connect(s.deleteLater);timeout.start(1500);receive()
+        server.newConnection.connect(incoming);session.new_window();return app.exec()
+    except Exception as e:QMessageBox.critical(None,'起動失敗',str(e));return 1
+    finally:lock.unlock()
+if __name__=='__main__':sys.exit(main())
