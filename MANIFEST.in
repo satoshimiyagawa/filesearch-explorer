@@ -1,0 +1,8 @@
+graft docs
+graft assets
+graft scripts
+graft tests
+include .github/workflows/ci.yml
+include README_ja.md
+include *.bat
+global-exclude *.pyc

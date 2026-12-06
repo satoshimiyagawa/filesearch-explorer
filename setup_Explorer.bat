@@ -7,5 +7,5 @@ if errorlevel 1 exit /b 1
 %FS_PY_CMD% -m venv .venv
 if errorlevel 1 exit /b 1
 :install
-".venv\Scripts\python.exe" -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple -r requirements_explorer.txt
+".venv\Scripts\python.exe" -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple -e .
 exit /b %errorlevel%

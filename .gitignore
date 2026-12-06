@@ -41,6 +41,7 @@ release_candidate/
 *.sqlite3.*
 *.dmp
 *.whl
+*.egg-info/
 # Reviewed dependency lock is source, not a runtime lock.
 !requirements_windows_x64_py312.lock
 !requirements_windows_x64_py313.lock

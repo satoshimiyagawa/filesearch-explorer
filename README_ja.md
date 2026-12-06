@@ -21,6 +21,12 @@ Windows向けのファイルブラウザー兼全文検索ツールです。登�
 
 ## リリース
 
-Windowsリリースは **2.0.0** です。Windows Python 3.15で100万件の合成DBを検証し、実データのコピーで旧版からの移行・差分更新・復元を確認しました。実NASの転送・復旧と、OneDriveのオンライン専用文書は追加検証が必要です。
+Windowsリリースは **2.0.1** です。Windows Python 3.15で100万件の合成DBを検証し、実データのコピーで旧版からの移行・差分更新・復元を確認しました。実NASの転送・復旧と、OneDriveのオンライン専用文書は追加検証が必要です。
 
 Windows版は [GitHub Releases](https://github.com/satoshimiyagawa/filesearch-explorer/releases) のポータブルZIPを展開し、FileSearchExplorer.exeを起動してください。本体は [MITライセンス](LICENSE) です。
+
+## 開発用の構成
+
+アプリ本体は `src/filesearch_explorer/`、回帰テストは `tests/`、開発・ビルド用スクリプトは `scripts/`、文書は `docs/`、画像は `assets/` にあります。
+
+リポジトリ直下で `python -m pip install -e ".[build]"` を実行します。回帰テストは `python -m scripts.ci_check`、ポータブルEXEのビルドは `python -m scripts.build_Explorer_EXE --release-candidate` です。ソース版で `--portable-db` を指定すると起動時の作業フォルダに、配布EXEではEXEと同じフォルダにDBが置かれます。

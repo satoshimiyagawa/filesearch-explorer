@@ -21,6 +21,12 @@ Indexing and searching leave original files unchanged. Once you open a file in a
 
 ## Release
 
-The Windows release is **2.0.0**. Tests on Windows Python 3.15 covered a synthetic one-million-entry database and migration, incremental updates, and backup restore on a copy of an existing index. Live SMB throughput and reconnection, and online-only OneDrive documents, still need specific verification.
+The Windows release is **2.0.1**. Tests on Windows Python 3.15 covered a synthetic one-million-entry database and migration, incremental updates, and backup restore on a copy of an existing index. Live SMB throughput and reconnection, and online-only OneDrive documents, still need specific verification.
 
 The portable Windows ZIP is available from [GitHub Releases](https://github.com/satoshimiyagawa/filesearch-explorer/releases). Extract it and run FileSearchExplorer.exe. The application is [MIT-licensed](LICENSE).
+
+## Source layout
+
+The application package lives in `src/filesearch_explorer/`. Use `tests/` for regression tests, `scripts/` for development and build tools, `docs/` for [project documentation](docs/development.md), and `assets/` for images.
+
+From the repository root, install with `python -m pip install -e ".[build]"`, run `python -m scripts.ci_check`, or build the portable EXE with `python -m scripts.build_Explorer_EXE --release-candidate`. Run the source version with `python -m filesearch_explorer.launcher --portable-db` from the folder where the index should live. The frozen EXE uses its own directory for portable storage.
